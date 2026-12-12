@@ -18,12 +18,20 @@ With "Rest the pointer on the menu bar" on, resting the pointer on the menu bar 
 - Unit tests: `HoverToExpandDelayTests` in `HiddenBarTests/SettingsModelTests.swift` (unset, 0, in range, out of range and wrong type), in an existing file so the Xcode project file is untouched.
 - With the default, a pointer passing through the bar still does not expand it: the timer is cancelled on the first move out of the band, and the band is checked again when the timer fires.
 
+## Collapse when the pointer leaves
+
+- New option, off by default, no Settings row: `collapseWhenPointerLeaves` (Bool) and `collapseWhenPointerLeavesDelay` (0 to 5 s, default 0).
+- On a move out of the menu bar band with the bar expanded, the bar collapses through the same path as `hideOffMenuBar` (`userChangedBar()` then `collapseMenuBar()`), only if the pointer has been on the bar since the expand (`pointerVisitedBarSinceExpand`, set in `expandMenubar()`), so a keyboard expand with the pointer elsewhere is not closed by the next move.
+- It waits while `isShowingOwnMenu` or `defersCollapseApartFromPointer` holds (Settings window, arrivals prompt, Notification Center, palette, a popup from an icon), retrying every 0.5 s rather than on every move, so the window list is not read per mouse event.
+- The mouse monitors are installed when either hover to expand or this option is on.
+- Unit tests: `CollapseWhenPointerLeavesPreferenceTests` in `HiddenBarTests/SettingsModelTests.swift`.
+
 ## Checks
 
-Static check that the parts of the fix are in place and both files parse:
+Static check that the parts of the change are in place and both files parse:
 
 ```
-Command: f=hidden/Features/StatusBar/StatusBarController.swift; p=hidden/Common/Preferences.swift; if grep -q "addLocalMonitorForEvents(matching: .mouseMoved)" $f && grep -q "RunLoop.main.add(timer, forMode: .common)" $f && grep -q "let dwell = Preferences.hoverToExpandDelay" $f && grep -q "static let defaultHoverToExpandDelay: TimeInterval = 0.3" $p && swiftc -parse $f && swiftc -parse $p; then echo "hover wiring present"; else echo "hover wiring missing"; exit 1; fi
+Command: f=hidden/Features/StatusBar/StatusBarController.swift; p=hidden/Common/Preferences.swift; if grep -q "addLocalMonitorForEvents(matching: .mouseMoved)" $f && grep -q "RunLoop.main.add(timer, forMode: .common)" $f && grep -q "let dwell = Preferences.hoverToExpandDelay" $f && grep -q "guard pointerVisitedBarSinceExpand, pointerLeftTimer == nil" $f && grep -q "if isShowingOwnMenu || defersCollapseApartFromPointer" $f && grep -q "static let defaultHoverToExpandDelay: TimeInterval = 0.3" $p && swiftc -parse $f && swiftc -parse $p; then echo "hover wiring present"; else echo "hover wiring missing"; exit 1; fi
 Exit: 0
 Output:
 hover wiring present
@@ -32,16 +40,16 @@ Verdict: PASS
 
 ### Negative control
 
-Run with `bash scripts/negctl.sh`. Broke one thing: deleted the line that installs the local monitor.
+Run with `bash scripts/negctl.sh`. Broke one thing: dropped the popup and Settings hold from the pointer-left collapse.
 
 ```
-Command: f=hidden/Features/StatusBar/StatusBarController.swift; p=hidden/Common/Preferences.swift; if grep -q "addLocalMonitorForEvents(matching: .mouseMoved)" $f && grep -q "RunLoop.main.add(timer, forMode: .common)" $f && grep -q "let dwell = Preferences.hoverToExpandDelay" $f && grep -q "static let defaultHoverToExpandDelay: TimeInterval = 0.3" $p && swiftc -parse $f && swiftc -parse $p; then echo "hover wiring present"; else echo "hover wiring missing"; exit 1; fi
+Command: f=hidden/Features/StatusBar/StatusBarController.swift; p=hidden/Common/Preferences.swift; if grep -q "addLocalMonitorForEvents(matching: .mouseMoved)" $f && grep -q "RunLoop.main.add(timer, forMode: .common)" $f && grep -q "let dwell = Preferences.hoverToExpandDelay" $f && grep -q "guard pointerVisitedBarSinceExpand, pointerLeftTimer == nil" $f && grep -q "if isShowingOwnMenu || defersCollapseApartFromPointer" $f && grep -q "static let defaultHoverToExpandDelay: TimeInterval = 0.3" $p && swiftc -parse $f && swiftc -parse $p; then echo "hover wiring present"; else echo "hover wiring missing"; exit 1; fi
 Exit: 1
 Output:
 hover wiring missing
 Verdict: RED, as expected
 
-Broke: sed -i '' '/addLocalMonitorForEvents(matching: .mouseMoved)/d' hidden/Features/StatusBar/StatusBarController.swift (changed: hidden/Features/StatusBar/StatusBarController.swift). Restored with git checkout; the tree is clean and the test is green again (exit 0).
+Broke: sed -i '' 's/if isShowingOwnMenu || defersCollapseApartFromPointer/if isShowingOwnMenu/' hidden/Features/StatusBar/StatusBarController.swift (changed: hidden/Features/StatusBar/StatusBarController.swift). Restored with git checkout; the tree is clean and the test is green again (exit 0).
 ```
 
 ```
@@ -52,7 +60,11 @@ check: all clear
 Verdict: PASS
 ```
 
+## Hand check
+
+On a build of this branch, installed on macOS 15.7.7 with `hoverToExpandDelay` 0 and `collapseWhenPointerLeaves` true: see the PR description for what was tried.
+
 ## Not proven
 
-- The author's machine has no Xcode, so `scripts/test.sh` (build and both test schemes, including `HoverToExpandDelayTests`) was not run locally. CI on this PR builds and tests both schemes.
-- No unit test drives `NSEvent` monitors or the dwell timer, so the check above proves the wiring is present, not the timing. Confirm by hand on a build: with hover to expand on and the bar collapsed, rest the pointer on the arrow, then on an empty part of the bar; each should expand in well under one second. Then run `defaults write com.dwarvesv.minimalbar hoverToExpandDelay -float 0` and confirm the bar opens as soon as the pointer reaches it.
+- The author's machine has no Xcode, so `scripts/test.sh` (build and both test schemes, including the new preference tests) was not run locally. CI on this PR builds and tests both schemes.
+- No unit test drives `NSEvent` monitors or the timers, so the check above proves the wiring is present, not the timing.
