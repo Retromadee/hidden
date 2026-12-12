@@ -1,7 +1,8 @@
 # Fork only: builds an ad-hoc signed Release-Direct app to install by hand.
 name: Build local app
 on:
-  workflow_dispatch:
+  push:
+    branches: [build/local-app]
 jobs:
   build:
     runs-on: macos-15
