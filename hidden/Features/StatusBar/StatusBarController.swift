@@ -228,6 +228,12 @@ class StatusBarController: MenuBarItemProvider {
             cancelPointerLeft()
             return
         }
+        // Only one of the two may be on: drop the other's pending timer at once.
+        if !Preferences.hoverToExpand { cancelHoverDwell() }
+        if !Preferences.collapseWhenPointerLeaves {
+            cancelPointerLeft()
+            pointerVisitedBarSinceExpand = false
+        }
         guard hoverMonitor == nil else { return }
         NSLog("HoverToExpand: installing global and local mouse monitors")
         hoverMonitor = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { [weak self] _ in
@@ -302,6 +308,10 @@ class StatusBarController: MenuBarItemProvider {
             schedulePointerLeftCheck(after: 0.5)
             return
         }
+        // One collapse per visit. The native collapse is async and can be
+        // refused, so isCollapsed may stay false; without this reset every
+        // move off the bar would read the window list and collapse again.
+        pointerVisitedBarSinceExpand = false
         menuBarEngine.userChangedBar()
         collapseMenuBar()
     }

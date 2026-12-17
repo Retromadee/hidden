@@ -26,6 +26,8 @@ With "Rest the pointer on the menu bar" on, resting the pointer on the menu bar 
 - On a move out of the menu bar band with the bar expanded, the bar collapses through the same path as `hideOffMenuBar` (`userChangedBar()` then `collapseMenuBar()`), only if the pointer has been on the bar since the expand (`pointerVisitedBarSinceExpand`, set in `expandMenubar()`), so a keyboard expand with the pointer elsewhere is not closed by the next move.
 - It waits while `isShowingOwnMenu` or `defersCollapseApartFromPointer` holds (Settings window, arrivals prompt, Notification Center, palette, a popup from an icon), retrying every 0.5 s rather than on every move, so the window list is not read per mouse event.
 - The mouse monitors are installed when either hover to expand or this option is on.
+- Each visit to the bar allows one collapse: `pointerVisitedBarSinceExpand` is cleared just before `collapseMenuBar()`. The native collapse is async and macOS can refuse it, so `isCollapsed` can stay false; without the reset, every move off the bar would read the window list and call collapse again.
+- Turning one of the two options off while the other stays on cancels that option's pending timer at once (`syncHoverToExpand()`), and the dwell timer also checks `Preferences.hoverToExpand` when it fires.
 - Unit tests: `HoverPointerPreferenceTests` in `HiddenTests/RevealSettingsTests.swift` (off by default, round trip, grace in and out of range).
 
 ## Settings rows
@@ -46,9 +48,9 @@ Exit: 0
 Output:
 selection: --unit-only: HiddenBarTests (no app host)   (parallel testing: YES, schemes: both, parallel)
 scheme                    build_s   test_s  total_s  passed  failed  result
-Hidden Bar                   13.7     17.0     30.7     649       0  ok
-Hidden Bar App Store         13.2     17.0     30.2     657       0  ok
-wall clock                                     30.8
+Hidden Bar                   16.7     17.9     34.6     662       0  ok
+Hidden Bar App Store         16.5     16.9     33.4     670       0  ok
+wall clock                                     34.8
 Verdict: PASS
 ```
 
@@ -97,8 +99,8 @@ Command: bash scripts/check-owners.sh && bash scripts/secret-scan.sh && bash scr
 Exit: 0
 Output:
 owners: 49 paths, all have a row
-secret-scan: 579 tracked files, no secret found
-check-no-tenant-leak: PASS (571 tracked files, 0 leaks)
+secret-scan: 580 tracked files, no secret found
+check-no-tenant-leak: PASS (572 tracked files, 0 leaks)
 Verdict: PASS
 ```
 
