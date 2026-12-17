@@ -38,37 +38,83 @@ With "Rest the pointer on the menu bar" on, resting the pointer on the menu bar 
 
 ## Checks
 
-Static check that the parts of the change are in place and both files parse:
+Unit tests, both schemes, `HiddenBarTests` only (no app host, never launches `Hidden Bar.app`):
 
 ```
-Command: f=hidden/Features/StatusBar/StatusBarController.swift; p=hidden/Common/Preferences.swift; if grep -q "addLocalMonitorForEvents(matching: .mouseMoved)" $f && grep -q "RunLoop.main.add(timer, forMode: .common)" $f && grep -q "let dwell = Preferences.hoverToExpandDelay" $f && grep -q "guard pointerVisitedBarSinceExpand, pointerLeftTimer == nil" $f && grep -q "if isShowingOwnMenu || defersCollapseApartFromPointer" $f && grep -q "static let defaultHoverToExpandDelay: TimeInterval = 0.3" $p && swiftc -parse $f && swiftc -parse $p; then echo "hover wiring present"; else echo "hover wiring missing"; exit 1; fi
+Command: bash scripts/test.sh --unit-only
 Exit: 0
 Output:
-hover wiring present
+selection: --unit-only: HiddenBarTests (no app host)   (parallel testing: YES, schemes: both, parallel)
+scheme                    build_s   test_s  total_s  passed  failed  result
+Hidden Bar                   13.7     17.0     30.7     649       0  ok
+Hidden Bar App Store         13.2     17.0     30.2     657       0  ok
+wall clock                                     30.8
+Verdict: PASS
+```
+
+The app-hosted `HiddenTests` (`HoverPointerPreferenceTests`, the two new `SettingsWindowTests`) compile without running. Only the direct scheme holds `HiddenTests`; the App Store scheme compiles `HiddenBarTests`:
+
+```
+Command: nice -n 10 xcodebuild build-for-testing -project "Hidden Bar.xcodeproj" -scheme "Hidden Bar" -destination "platform=macOS"
+Exit: 0
+Output:
+** TEST BUILD SUCCEEDED **
+Verdict: PASS
+```
+
+```
+Command: nice -n 10 xcodebuild build-for-testing -project "Hidden Bar.xcodeproj" -scheme "Hidden Bar App Store" -destination "platform=macOS"
+Exit: 0
+Output:
+** TEST BUILD SUCCEEDED **
 Verdict: PASS
 ```
 
 ### Negative control
 
-Run with `bash scripts/negctl.sh`. Broke one thing: dropped the popup and Settings hold from the pointer-left collapse.
+Run with `bash scripts/negctl.sh`. Broke one thing: put the default wait back to the old 0.5 s. `HoverDelayChoiceTests.testTheDefaultAndZeroAreOffered` failed in both schemes. One line cut (the local results path).
 
 ```
-Command: f=hidden/Features/StatusBar/StatusBarController.swift; p=hidden/Common/Preferences.swift; if grep -q "addLocalMonitorForEvents(matching: .mouseMoved)" $f && grep -q "RunLoop.main.add(timer, forMode: .common)" $f && grep -q "let dwell = Preferences.hoverToExpandDelay" $f && grep -q "guard pointerVisitedBarSinceExpand, pointerLeftTimer == nil" $f && grep -q "if isShowingOwnMenu || defersCollapseApartFromPointer" $f && grep -q "static let defaultHoverToExpandDelay: TimeInterval = 0.3" $p && swiftc -parse $f && swiftc -parse $p; then echo "hover wiring present"; else echo "hover wiring missing"; exit 1; fi
+Command: bash scripts/test.sh --unit-only
 Exit: 1
 Output:
-hover wiring missing
+selection: --unit-only: HiddenBarTests (no app host)   (parallel testing: YES, schemes: both, parallel)
+scheme                    build_s   test_s  total_s  passed  failed  result
+Hidden Bar                    9.8     28.4     38.2     648       1  TESTS FAILED (direct-test.log)
+Hidden Bar App Store          7.7     30.6     38.3     656       1  TESTS FAILED (appstore-test.log)
+wall clock                                     38.6
+Test case 'HoverDelayChoiceTests.testTheDefaultAndZeroAreOffered()' failed on 'My Mac - xctest (60730)' (4.964 seconds)
+Test case 'HoverDelayChoiceTests.testTheDefaultAndZeroAreOffered()' failed on 'My Mac - xctest (65703)' (2.399 seconds)
 Verdict: RED, as expected
 
-Broke: sed -i '' 's/if isShowingOwnMenu || defersCollapseApartFromPointer/if isShowingOwnMenu/' hidden/Features/StatusBar/StatusBarController.swift (changed: hidden/Features/StatusBar/StatusBarController.swift). Restored with git checkout; the tree is clean and the test is green again (exit 0).
+Broke: sed -i '' 's/static let defaultDelay: TimeInterval = 0.3/static let defaultDelay: TimeInterval = 0.5/' hidden/Features/Settings/SettingsModel.swift (changed: hidden/Features/Settings/SettingsModel.swift). Restored with git checkout; the tree is clean and the test is green again (exit 0).
+```
+
+Repo gates. `bash scripts/check.sh` is blocked on this host by a local hook that matches a `git push` hint it prints, so its steps ran one by one (`check-features-sync.sh` is skipped, as in `check.sh`, because `docs/FEATURES.md` does not exist). `pr-shape.sh` ran with this PR's title, body and merge base:
+
+```
+Command: bash scripts/check-owners.sh && bash scripts/secret-scan.sh && bash scripts/check-no-tenant-leak.sh
+Exit: 0
+Output:
+owners: 49 paths, all have a row
+secret-scan: 579 tracked files, no secret found
+check-no-tenant-leak: PASS (571 tracked files, 0 leaks)
+Verdict: PASS
 ```
 
 ```
-Command: bash scripts/check.sh
+Command: BASE_SHA=<merge base> HEAD_SHA=<head> PR_TITLE=<title> PR_BODY=<body> bash scripts/pr-shape.sh
 Exit: 0
 Output:
-check: all clear
+ok    title is a conventional commit subject
+ok    proof: docs/verification/hover-expand-latency.md has Exit, Output, Verdict: RED and a negative control
+ok    dashes: none in added lines
+ok    changelog: CHANGELOG.md adds tagged Unreleased entries
+pr-shape: 0 failed
 Verdict: PASS
 ```
+
+The 4 new strings are in all 15 `Localizable.strings` tables.
 
 ## Hand check
 
@@ -76,5 +122,5 @@ On a build of this branch, installed on macOS 15.7.7 with `hoverToExpandDelay` 0
 
 ## Not proven
 
-- The author's machine has no Xcode, so `scripts/test.sh` (build and both test schemes, including the new preference tests) was not run locally. CI on this PR builds and tests both schemes.
-- No unit test drives `NSEvent` monitors or the timers, so the check above proves the wiring is present, not the timing.
+- The app-hosted `HiddenTests`, including `HoverPointerPreferenceTests` and the two new `SettingsWindowTests`, were compiled but not run here: they launch `Hidden Bar.app`, so they run only in CI or a Lume VM (VER-01). CI on this PR runs them.
+- No unit test drives `NSEvent` monitors or the timers, so the timing (0.3 s dwell, the hover-off guard on the dwell timer, the pointer-left collapse) is shown by code review and the hand check, not by a test.
