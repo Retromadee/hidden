@@ -266,7 +266,9 @@ class StatusBarController: MenuBarItemProvider {
         hoverDwellTimer = Self.scheduleCommonModes(dwell) { [weak self] in
             guard let self = self else { return }
             self.hoverDwellTimer = nil
-            if self.isCollapsed && self.isMouseInMenuBar {
+            // The monitors stay while collapseWhenPointerLeaves is on, so hover
+            // may have been turned off since this timer started.
+            if Preferences.hoverToExpand && self.isCollapsed && self.isMouseInMenuBar {
                 self.expandFromHover()
             }
         }

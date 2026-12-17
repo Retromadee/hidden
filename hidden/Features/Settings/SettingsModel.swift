@@ -151,6 +151,8 @@ enum AutoHideChoice: Equatable {
 /// The hover-to-expand wait offered in Settings. A value set from the command
 /// line that is not in the list selects the nearest one, without rewriting it.
 enum HoverDelayChoice {
+    /// The wait when nothing is stored; Preferences reads it from here.
+    static let defaultDelay: TimeInterval = 0.3
     static let delays: [TimeInterval] = [0, 0.1, 0.2, 0.3, 0.5, 1]
 
     static func index(for seconds: TimeInterval) -> Int {

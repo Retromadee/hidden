@@ -14,25 +14,27 @@ With "Rest the pointer on the menu bar" on, resting the pointer on the menu bar 
 
 - A local `.mouseMoved` monitor next to the global one; both call one handler, `handleHoverMouseMoved()`. Both are removed when the preference is turned off and in `deinit`.
 - The dwell timer is added to `RunLoop.main` in `.common` modes.
-- The dwell is read from `Preferences.hoverToExpandDelay`: 0.3 s by default, settable from 0 to 5 s with `defaults write com.dwarvesv.minimalbar hoverToExpandDelay -float <s>`, no Settings row. 0 expands on the first move into the bar, with no timer. A value out of range or of the wrong type reads as the default.
-- Unit tests: `HoverToExpandDelayTests` in `HiddenBarTests/SettingsModelTests.swift` (unset, 0, in range, out of range and wrong type), in an existing file so the Xcode project file is untouched.
+- The dwell is read from `Preferences.hoverToExpandDelay`: 0.3 s by default, set from the "Wait before showing" popup in Settings › General (see Settings rows) or to any value from 0 to 5 s with `defaults write com.dwarvesv.minimalbar hoverToExpandDelay -float <s>`. 0 expands on the first move into the bar, with no timer. A value out of range or of the wrong type reads as the default.
+- The default lives in `HoverDelayChoice.defaultDelay` (0.3 s), a pure value that `HiddenBarTests` compiles; `Preferences.defaultHoverToExpandDelay` reads it.
+- When the dwell timer fires it checks `Preferences.hoverToExpand` again. The monitors stay installed while `collapseWhenPointerLeaves` is on, so turning hover to expand off during a dwell no longer lets the stale timer expand the bar.
+- Unit tests: `HoverPointerPreferenceTests` in `HiddenTests/RevealSettingsTests.swift` (unset, 0, in range, out of range and wrong type, setter posts `prefsChanged`). `Preferences` and `UserDefaults.Key` are compiled only into the app, so these tests sit in the app-hosted `HiddenTests` bundle, in an existing file so the Xcode project file is untouched.
 - With the default, a pointer passing through the bar still does not expand it: the timer is cancelled on the first move out of the band, and the band is checked again when the timer fires.
 
 ## Collapse when the pointer leaves
 
-- New option, off by default, no Settings row: `collapseWhenPointerLeaves` (Bool) and `collapseWhenPointerLeavesDelay` (0 to 5 s, default 0).
+- New option, off by default: `collapseWhenPointerLeaves` (Bool), the "Hide when the pointer leaves the menu bar" switch in Settings › General (see Settings rows). The grace, `collapseWhenPointerLeavesDelay` (0 to 5 s, default 0), has no Settings row and is set with `defaults write` only.
 - On a move out of the menu bar band with the bar expanded, the bar collapses through the same path as `hideOffMenuBar` (`userChangedBar()` then `collapseMenuBar()`), only if the pointer has been on the bar since the expand (`pointerVisitedBarSinceExpand`, set in `expandMenubar()`), so a keyboard expand with the pointer elsewhere is not closed by the next move.
 - It waits while `isShowingOwnMenu` or `defersCollapseApartFromPointer` holds (Settings window, arrivals prompt, Notification Center, palette, a popup from an icon), retrying every 0.5 s rather than on every move, so the window list is not read per mouse event.
 - The mouse monitors are installed when either hover to expand or this option is on.
-- Unit tests: `CollapseWhenPointerLeavesPreferenceTests` in `HiddenBarTests/SettingsModelTests.swift`.
+- Unit tests: `HoverPointerPreferenceTests` in `HiddenTests/RevealSettingsTests.swift` (off by default, round trip, grace in and out of range).
 
 ## Settings rows
 
 - Settings › General, section "Also show hidden icons when you", under "Rest the pointer on the menu bar": a "Wait before showing" popup (`HoverDelayChoice.delays`: Instantly, 0.1, 0.2, 0.3, 0.5, 1 s; titles from `MeasurementFormatter`, so only "Instantly" is a new string), disabled while hover to expand is off, and a "Hide when the pointer leaves the menu bar" switch with the caption "Waits while a menu from an icon is open."
 - A value set from the command line that is not in the list selects the nearest row and is not rewritten until the user picks one.
 - Four new strings, in all 15 `Localizable.strings` tables (`LocaleCoverageTests`). The word for "icon" follows each table's existing term.
-- Unit tests: `HoverDelayChoiceTests` in `HiddenBarTests/SettingsModelTests.swift`.
-- Screenshots of the section (light, dark, German) are in the PR description.
+- Unit tests: `HoverDelayChoiceTests` in `HiddenBarTests/SettingsModelTests.swift` (default offered, row per value, nearest row, titles). In `HiddenTests/SettingsWindowTests.swift`, `test_hoverDelayPopup_writesItsKeyAndFollowsHover` and `test_collapseWhenPointerLeavesSwitch_inEveryBuild` drive both controls in the direct and App Store builds, and `collapseWhenPointerLeaves` joins the switches `test_everyOldSwitch_stillWritesItsKey` clicks.
+- Screenshots of the section (light, dark, German) are in `docs/verification/hover-expand-latency/` and the PR description.
 
 ## Checks
 

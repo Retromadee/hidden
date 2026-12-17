@@ -130,7 +130,7 @@ enum Preferences {
     // it. Settings › General offers HoverDelayChoice.delays; `defaults write
     // com.dwarvesv.minimalbar hoverToExpandDelay -float <s>` sets any value (0 opens at once). Unset, negative or over
     // 5 s reads as the default.
-    static let defaultHoverToExpandDelay: TimeInterval = 0.3
+    static let defaultHoverToExpandDelay = HoverDelayChoice.defaultDelay
     static var hoverToExpandDelay: TimeInterval {
         get {
             seconds(forKey: UserDefaults.Key.hoverToExpandDelay, default: defaultHoverToExpandDelay)
